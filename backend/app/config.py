@@ -61,3 +61,27 @@ TARGET_FPS = 10
 TARGET_ALERT_LATENCY_SECONDS = 2.0
 TARGET_VIOLATION_PRECISION = 0.85
 TARGET_ANPR_EXACT_MATCH = 0.80
+
+# --- Legal citations & fines (Motor Vehicles Act, 1988, amended 2019) ------
+VIOLATION_LEGAL_INFO = {
+    "no_helmet": {
+        "section": "194D",
+        "act_citation": "Motor Vehicles Act, 1988 (as amended 2019), r/w Section 129",
+        "description": (
+            "Riding a motor cycle without wearing a protective headgear (helmet) "
+            "in contravention of Section 129, M.V. Act 1988."
+        ),
+        "fine_min": 1000,
+        "fine_max": 1000,
+    },
+    "red_light": {
+        "section": "184",
+        "act_citation": "Motor Vehicles Act, 1988 (as amended 2019)",
+        "description": (
+            "Driving a motor vehicle in contravention of traffic signal (red light jumping), "
+            "in a manner dangerous to the public, Section 184 M.V. Act 1988."
+        ),
+        "fine_min": 1000,
+        "fine_max": 5000,
+    },
+}

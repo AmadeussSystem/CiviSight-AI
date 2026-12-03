@@ -51,5 +51,16 @@ export const api = {
 
   prepareChallan: (eventId) => request(`/challans/prepare/${eventId}`, { method: "POST" }),
 
+  downloadChallanPdf: async (eventId) => {
+    const res = await fetch(`${BASE_URL}/challans/${eventId}/pdf`, {
+      headers: { ...authHeaders() },
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body.detail || `Request failed: ${res.status}`);
+    }
+    return res.blob();
+  },
+
   recentAlerts: () => request("/alerts/recent"),
 };

@@ -66,3 +66,65 @@ def test_wrong_role_cannot_prepare_challan():
     )
     # An operator (not reviewer/admin) must be forbidden from preparing challans.
     assert resp.status_code == 403
+
+
+def test_challan_pdf_endpoint_auth_and_generation():
+    from app.database import SessionLocal, init_db
+    from app.models import Camera, ViolationRecord, PlateEvidence
+
+    init_db()
+    event_id = str(uuid.uuid4())
+    camera_id = f"CAM-{uuid.uuid4().hex[:6]}"
+    db = SessionLocal()
+    try:
+        db.add(Camera(camera_id=camera_id, location_zone="Agra RTO Demo Zone", stream_source="demo.mp4"))
+        db.add(
+            ViolationRecord(
+                event_id=event_id,
+                camera_id=camera_id,
+                vehicle_track_id=7,
+                object_class="motorcycle",
+                bbox_coords=[10, 20, 110, 220],
+                detection_conf=0.88,
+                violation_type="no_helmet",
+            )
+        )
+        db.add(
+            PlateEvidence(
+                event_id=event_id,
+                plate_text="UP80AB1234",
+                ocr_confidence=0.91,
+                media_path="data/evidence/sample.jpg",
+                review_status="verified",
+            )
+        )
+        db.commit()
+    finally:
+        db.close()
+
+    # 1. Unauthenticated request is rejected
+    unauth = client.get(f"/api/challans/{event_id}/pdf")
+    assert unauth.status_code == 401
+
+    # Register and log in as reviewer
+    email = f"reviewer_{uuid.uuid4().hex[:8]}@example.com"
+    client.post("/api/auth/register", json={
+        "name": "Test Reviewer", "email": email, "password": "testpass123", "role": "reviewer",
+    })
+    token = client.post("/api/auth/login", json={"email": email, "password": "testpass123"}).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # 2. Before prepare_challan -> 400
+    not_ready = client.get(f"/api/challans/{event_id}/pdf", headers=headers)
+    assert not_ready.status_code == 400
+    assert "not yet prepared" in not_ready.json()["detail"].lower()
+
+    # 3. Prepare challan, then download PDF -> 200 application/pdf
+    prep = client.post(f"/api/challans/prepare/{event_id}", headers=headers)
+    assert prep.status_code == 200
+
+    pdf_resp = client.get(f"/api/challans/{event_id}/pdf", headers=headers)
+    assert pdf_resp.status_code == 200
+    assert pdf_resp.headers["content-type"].startswith("application/pdf")
+    assert pdf_resp.content.startswith(b"%PDF-")
+    assert len(pdf_resp.content) > 1000

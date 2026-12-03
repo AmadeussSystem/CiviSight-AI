@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { api, evidencePreviewUrl } from "../api.js";
 
 /**
@@ -9,8 +9,21 @@ import { api, evidencePreviewUrl } from "../api.js";
  */
 export default function EvidenceReviewPanel({ violation, onUpdated }) {
   const [plateDraft, setPlateDraft] = useState(violation?.evidence?.plate_text || "");
+  const [preparedChallanRef, setPreparedChallanRef] = useState(violation?.evidence?.challan_ref || "");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    setPlateDraft(violation?.evidence?.plate_text || "");
+    setPreparedChallanRef(violation?.evidence?.challan_ref || "");
+    setMessage("");
+  }, [violation?.event_id]);
+
+  useEffect(() => {
+    if (violation?.evidence?.challan_ref) {
+      setPreparedChallanRef(violation.evidence.challan_ref);
+    }
+  }, [violation?.evidence?.challan_ref]);
 
   if (!violation) {
     return <p style={{ color: "var(--muted)" }}>Select a flagged event to review its evidence.</p>;
@@ -40,8 +53,33 @@ export default function EvidenceReviewPanel({ violation, onUpdated }) {
     setMessage("");
     try {
       const res = await api.prepareChallan(violation.event_id);
+      setPreparedChallanRef(res.challan_ref);
       setMessage(`Challan-ready record: ${res.challan_ref}`);
       onUpdated?.();
+    } catch (err) {
+      setMessage(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDownloadPdf() {
+    setBusy(true);
+    setMessage("");
+    try {
+      const blob = await api.downloadChallanPdf(violation.event_id);
+      const url = URL.createObjectURL(blob);
+      const refName = preparedChallanRef || evidence?.challan_ref || violation.event_id;
+      const win = window.open(url, "_blank", "noopener,noreferrer");
+      if (!win) {
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${refName}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (err) {
       setMessage(err.message);
     } finally {
@@ -86,6 +124,11 @@ export default function EvidenceReviewPanel({ violation, onUpdated }) {
         <button className="secondary" onClick={handlePrepareChallan} disabled={busy}>
           Prepare Challan
         </button>
+        {(preparedChallanRef || evidence?.challan_ref) && (
+          <button className="secondary" onClick={handleDownloadPdf} disabled={busy}>
+            Download Challan PDF
+          </button>
+        )}
       </div>
 
       {message && <p style={{ marginTop: 10, fontSize: 13 }}>{message}</p>}
