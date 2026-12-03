@@ -8,8 +8,8 @@ env/
 *.db
 *.sqlite3
 
-# YOLO weights & large model files
-backend/data/models/*.pt
+# YOLO weights & large model files (always auto-downloaded on first run)
+*.pt
 !backend/data/models/.gitkeep
 
 # Sample videos (fetched locally, not committed)
