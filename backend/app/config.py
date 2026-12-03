@@ -42,7 +42,7 @@ RELEVANT_CLASS_NAMES = {"car", "motorcycle", "bus", "truck", "person"}
 HELMET_MODEL_WEIGHTS = os.getenv(
     "HELMET_MODEL_WEIGHTS", str(BASE_DIR / "data" / "models" / "helmet_detector.pt")
 )
-HELMET_CONF_THRESHOLD = float(os.getenv("HELMET_CONF_THRESHOLD", "0.25"))
+HELMET_CONF_THRESHOLD = float(os.getenv("HELMET_CONF_THRESHOLD", "0.15"))
 
 # --- Violation rules --------------------------------------------------------
 # Y-coordinate (fraction of frame height, 0=top) treated as the stop line.

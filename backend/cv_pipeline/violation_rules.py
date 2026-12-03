@@ -224,10 +224,11 @@ def _heuristic_has_helmet(frame: np.ndarray, bbox: List[float]) -> bool:
     if (float(np.count_nonzero(white_helmet_mask)) / total_pixels) > 0.35 and edge_density < 0.10:
         return True
 
-    # Helmet shell signal 3: matte black/dark helmet with very low micro-edge texture
-    # (distinguishes a smooth molded shell from higher-texture dark hair)
-    black_helmet_mask = (s_chan < 60) & (v_chan < 80)
-    if (float(np.count_nonzero(black_helmet_mask)) / total_pixels) > 0.35 and edge_density < 0.08:
+    # Helmet shell signal 3: matte/glossy black or dark helmet (outdoor specular
+    # glare shifts dark shells up to S<95, V<120 and background/visor edges in
+    # ~100px head ROIs yield edge_density ~0.18-0.23 vs >0.30 on bare textured hair)
+    black_helmet_mask = (s_chan < 95) & (v_chan < 120)
+    if (float(np.count_nonzero(black_helmet_mask)) / total_pixels) > 0.35 and edge_density < 0.25:
         return True
 
     # Secondary fallback for ambiguous/low-saturation cases
