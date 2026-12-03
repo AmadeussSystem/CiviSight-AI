@@ -19,6 +19,9 @@ backend/data/sample_videos/*
 # Evidence captured at runtime
 backend/data/evidence/
 
+# Training datasets (local only, never committed)
+backend/data/training/
+
 # Node / frontend
 frontend/node_modules/
 frontend/dist/
