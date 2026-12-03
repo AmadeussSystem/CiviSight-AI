@@ -38,7 +38,7 @@ class PlateReader:
         if self._reader is None:
             import easyocr
 
-            self._reader = easyocr.Reader(OCR_LANGUAGES, gpu=False)
+            self._reader = easyocr.Reader(OCR_LANGUAGES, gpu=True)
         return self._reader
 
     @staticmethod
