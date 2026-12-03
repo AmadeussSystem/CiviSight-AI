@@ -112,6 +112,26 @@ class HelmetClassifier:
             self._model = YOLO(str(path))
         return self._model
 
+    @staticmethod
+    def _letterbox_to_training_scale(
+        crop: np.ndarray, canvas_size: int = 640, target_box_dim: int = 220
+    ) -> np.ndarray:
+        """Resize a rider crop preserving aspect ratio to ~training scale and paste
+        onto a 640x640 neutral (114) YOLO letterbox canvas (upper-center y_center~0.25)
+        so YOLO does not stretch a close crop to fill 640x640."""
+        ch, cw = crop.shape[:2]
+        scale = min(target_box_dim / max(1, ch), target_box_dim / max(1, cw), 1.5)
+        new_w = max(1, int(round(cw * scale)))
+        new_h = max(1, int(round(ch * scale)))
+        interp = cv2.INTER_AREA if scale < 1.0 else cv2.INTER_CUBIC
+        resized = cv2.resize(crop, (new_w, new_h), interpolation=interp)
+
+        canvas = np.full((canvas_size, canvas_size, 3), 114, dtype=np.uint8)
+        x0 = max(0, (canvas_size - new_w) // 2)
+        y0 = max(0, (canvas_size - new_h) // 2)
+        canvas[y0:y0 + new_h, x0:x0 + new_w] = resized
+        return canvas
+
     def predict(self, rider_crop: np.ndarray) -> Tuple[Optional[bool], float]:
         """Return (has_helmet, confidence), or (None, 0.0) if no class 0/1 detection."""
         if rider_crop is None or rider_crop.size == 0:
@@ -121,7 +141,8 @@ class HelmetClassifier:
         if yolo is None:
             return None, 0.0
 
-        results = yolo.predict(rider_crop, conf=self.conf_threshold, verbose=False)[0]
+        letterboxed = self._letterbox_to_training_scale(rider_crop)
+        results = yolo.predict(letterboxed, conf=self.conf_threshold, verbose=False)[0]
         best_cls: Optional[int] = None
         best_conf = 0.0
 

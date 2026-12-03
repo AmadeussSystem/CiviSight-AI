@@ -24,8 +24,12 @@ def main():
         imgsz=640,
         device=0,  # NVIDIA RTX 5060 Ti (CUDA)
         workers=0,  # Avoid Windows WinError 1455 pagefile exhaustion from 8 spawned CUDA processes
+        # Tuned augmentations for darker deployment footage (~18% lower V) and helmet color variance
+        hsv_v=0.55,
+        hsv_s=0.8,
+        scale=0.6,
         project=str(runs_project),
-        name="helmet_detector_v1",
+        name="helmet_detector_v2",
         exist_ok=True,
     )
 
