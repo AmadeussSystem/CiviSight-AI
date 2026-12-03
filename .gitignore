@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+*.db
+*.sqlite3
+
+# YOLO weights & large model files
+backend/data/models/*.pt
+!backend/data/models/.gitkeep
+
+# Sample videos (fetched locally, not committed)
+backend/data/sample_videos/*
+!backend/data/sample_videos/.gitkeep
+
+# Evidence captured at runtime
+backend/data/evidence/
+
+# Node / frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Env / secrets
+.env
+*.env.local
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Logs
+*.log

@@ -1,0 +1,31 @@
+# Core API
+fastapi==0.115.0
+uvicorn[standard]==0.30.6
+pydantic==2.9.2
+email-validator==2.2.0   # required by pydantic.EmailStr (LoginRequest, UserCreate)
+python-jose[cryptography]==3.3.0
+passlib==1.7.4
+# Pinned: passlib 1.7.4's backend probe breaks on bcrypt>=4.1 (removed `__about__.__version__`
+# and bcrypt.hashpw now raises instead of truncating inputs >72 bytes). Keep bcrypt<4.1 until
+# passlib ships a fix.
+bcrypt==4.0.1
+python-multipart==0.0.9
+
+# Database / ORM
+SQLAlchemy==2.0.35
+
+# Computer vision & AI
+ultralytics==8.2.103        # YOLOv8
+opencv-python==4.10.0.84
+numpy==1.26.4
+
+# ANPR / OCR
+easyocr==1.7.2
+
+# Utilities
+python-dotenv==1.0.1
+requests==2.32.3
+
+# Testing
+pytest==8.3.3
+httpx==0.27.2
