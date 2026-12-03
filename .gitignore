@@ -36,3 +36,7 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Local CLI tools (e.g. cloudflared binary)
+tools/*.exe
+tools/cloudflared
