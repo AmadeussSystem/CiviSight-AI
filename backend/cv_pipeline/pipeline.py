@@ -24,7 +24,7 @@ from cv_pipeline.detector import YoloDetector
 from cv_pipeline.tracker import IouTracker
 from cv_pipeline.violation_rules import ViolationRuleEngine
 from cv_pipeline.anpr import PlateReader
-from cv_pipeline.utils import crop_bbox, timer
+from cv_pipeline.utils import crop_bbox, ensure_min_size, timer
 
 
 class ViolationPipeline:
@@ -88,16 +88,18 @@ class ViolationPipeline:
         finally:
             cap.release()
             db.close()
+            self.current_fps = None
             self.is_running = False
 
     def _handle_violation(self, db, frame, violation):
-        vehicle_crop = crop_bbox(frame, violation.bbox)
-        plate_result = self.plate_reader.read_plate(vehicle_crop)
+        anpr_crop = crop_bbox(frame, violation.bbox)
+        plate_result = self.plate_reader.read_plate(anpr_crop)
 
+        evidence_crop = ensure_min_size(crop_bbox(frame, violation.bbox, pad=0.35), min_dim=480)
         event_timestamp = datetime.now(timezone.utc)
         media_filename = f"{self.camera_id}_{violation.track_id}_{int(event_timestamp.timestamp())}.jpg"
         media_path = Path(EVIDENCE_DIR) / media_filename
-        cv2.imwrite(str(media_path), vehicle_crop)
+        cv2.imwrite(str(media_path), evidence_crop)
 
         record = ViolationRecord(
             camera_id=self.camera_id,
