@@ -11,16 +11,30 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 TEST_DB_PATH = Path(__file__).resolve().parent / f"test_{uuid.uuid4().hex}.db"
-os.environ["DATABASE_URL"] = f"sqlite:///{TEST_DB_PATH}"
+TEST_DB_URL = f"sqlite:///{TEST_DB_PATH}"
+os.environ["DATABASE_URL"] = TEST_DB_URL
 
+from sqlalchemy import create_engine  # noqa: E402
+from sqlalchemy.orm import sessionmaker  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
+
+import app.config as app_config  # noqa: E402
+import app.database as app_database  # noqa: E402
+
+# Rebind engine/SessionLocal even if earlier test modules already imported app.config
+app_config.DATABASE_URL = TEST_DB_URL
+app_database.engine.dispose()
+app_database.engine = create_engine(TEST_DB_URL, connect_args={"check_same_thread": False})
+app_database.SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=app_database.engine)
 
 from app.main import app  # noqa: E402
 
+app_database.init_db()
 client = TestClient(app)
 
 
 def teardown_module(module):
+    app_database.engine.dispose()
     if TEST_DB_PATH.exists():
         TEST_DB_PATH.unlink()
 

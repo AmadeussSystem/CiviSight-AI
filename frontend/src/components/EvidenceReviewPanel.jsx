@@ -10,14 +10,20 @@ import { api, evidencePreviewUrl } from "../api.js";
 export default function EvidenceReviewPanel({ violation, onUpdated }) {
   const [plateDraft, setPlateDraft] = useState(violation?.evidence?.plate_text || "");
   const [preparedChallanRef, setPreparedChallanRef] = useState(violation?.evidence?.challan_ref || "");
+  const [imgError, setImgError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
   useEffect(() => {
     setPlateDraft(violation?.evidence?.plate_text || "");
     setPreparedChallanRef(violation?.evidence?.challan_ref || "");
+    setImgError(false);
     setMessage("");
   }, [violation?.event_id]);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [violation?.evidence?.media_path]);
 
   useEffect(() => {
     if (violation?.evidence?.challan_ref) {
@@ -89,12 +95,18 @@ export default function EvidenceReviewPanel({ violation, onUpdated }) {
 
   return (
     <div className="evidence-panel">
-      {evidence?.media_path && (
+      {evidence?.media_path && !imgError && (
         <img
+          key={`${violation.event_id}:${evidence.media_path}`}
           src={evidencePreviewUrl(evidence.media_path)}
           alt="Captured evidence frame"
-          onError={(e) => (e.target.style.display = "none")}
+          onError={() => setImgError(true)}
         />
+      )}
+      {evidence?.media_path && imgError && (
+        <p style={{ fontSize: 12, color: "var(--muted)", marginBottom: 10 }}>
+          Evidence snapshot unavailable ({evidence.media_path}).
+        </p>
       )}
 
       <div className="field-row"><span>Camera</span><b>{violation.camera_id}</b></div>
