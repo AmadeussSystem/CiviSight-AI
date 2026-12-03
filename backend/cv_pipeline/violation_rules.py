@@ -16,28 +16,35 @@ labelled signal dataset becomes available.
 
 Helmet presence
 -----------------
-COCO (the dataset backing the pretrained YOLOv8 weights) has no "helmet"
-class, so helmet presence is approximated with a lightweight OpenCV heuristic
-(HSV color-patch dominance + Canny edge density) on the rider's head region
-(top ~22% of a motorcycle bounding box).
+Primary signal: custom-trained YOLOv8s detector (`data/models/helmet_detector.pt`,
+trained on the CC BY 4.0 Roboflow "Helmet and no helmet rider detection" dataset,
+classes `0: With Helmet`, `1: Without Helmet`, `2: licence`; mAP50=0.785 on the
+held-out test split). `HelmetClassifier` evaluates a padded rider+head crop around
+each detected motorcycle and picks the highest-confidence detection among classes
+0 and 1 (ignoring class 2).
 
-IMPORTANT: This is explicitly a heuristic stand-in, NOT a trained ML classifier.
-Real-world enforcement deployments (e.g. MoRTH e-challan pipelines and published
-IEEE/academic helmet-violation literature) run a dedicated CNN/SVM classifier
-trained on a labelled helmet/no-helmet head-crop dataset. Because this academic
-prototype does not ship a labelled helmet dataset (and avoids unverified
-third-party weights), this heuristic serves as the documented "Future Work"
-placeholder: swap `has_helmet()` for a trained classifier's `.predict()` call
-without changing any other pipeline code.
+Fallback safety net: if neither class 0 nor 1 is detected above the confidence
+threshold (or if model weights are unavailable), `has_helmet()` falls back to the
+lightweight OpenCV HSV color-patch + Canny edge-density heuristic (`_heuristic_has_helmet`).
 """
+import logging
 from dataclasses import dataclass
+from pathlib import Path
 from typing import List, Optional, Tuple
 
 import numpy as np
 import cv2
 
-from app.config import STOP_LINE_FRACTION, SIGNAL_ROI_FRACTION, MIN_FRAMES_TO_CONFIRM_RED_LIGHT_CROSSING
+from app.config import (
+    STOP_LINE_FRACTION,
+    SIGNAL_ROI_FRACTION,
+    MIN_FRAMES_TO_CONFIRM_RED_LIGHT_CROSSING,
+    HELMET_MODEL_WEIGHTS,
+    HELMET_CONF_THRESHOLD,
+)
 from cv_pipeline.tracker import TrackedObject
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -72,12 +79,94 @@ def read_signal_state(frame: np.ndarray) -> str:
     return "unknown"
 
 
-def has_helmet(frame: np.ndarray, bbox: List[float]) -> bool:
-    """Heuristic placeholder helmet-presence check (HSV color + edge density).
+class HelmetClassifier:
+    """Lazy-loading YOLOv8 helmet/no-helmet classifier on rider/head crops."""
 
-    Not a trained ML classifier — see module docstring for production/academic
-    CNN/SVM replacement notes.
-    """
+    WITH_HELMET_CLASS_ID = 0
+    WITHOUT_HELMET_CLASS_ID = 1
+
+    def __init__(
+        self,
+        weights_path: str = HELMET_MODEL_WEIGHTS,
+        conf_threshold: float = HELMET_CONF_THRESHOLD,
+    ):
+        self.weights_path = weights_path
+        self.conf_threshold = conf_threshold
+        self._model = None  # lazy-init — loaded once on first use
+        self._missing_weights_logged = False
+
+    @property
+    def model(self):
+        if self._model is None:
+            path = Path(self.weights_path)
+            if not path.exists():
+                if not self._missing_weights_logged:
+                    logger.warning(
+                        "Helmet classifier weights not found at %s; falling back to heuristic.",
+                        path,
+                    )
+                    self._missing_weights_logged = True
+                return None
+            from ultralytics import YOLO
+
+            self._model = YOLO(str(path))
+        return self._model
+
+    def predict(self, rider_crop: np.ndarray) -> Tuple[Optional[bool], float]:
+        """Return (has_helmet, confidence), or (None, 0.0) if no class 0/1 detection."""
+        if rider_crop is None or rider_crop.size == 0:
+            return None, 0.0
+
+        yolo = self.model
+        if yolo is None:
+            return None, 0.0
+
+        results = yolo.predict(rider_crop, conf=self.conf_threshold, verbose=False)[0]
+        best_cls: Optional[int] = None
+        best_conf = 0.0
+
+        for box in results.boxes:
+            cls_id = int(box.cls[0])
+            if cls_id not in (self.WITH_HELMET_CLASS_ID, self.WITHOUT_HELMET_CLASS_ID):
+                continue  # ignore class 2 ('licence')
+            conf = float(box.conf[0])
+            if conf > best_conf:
+                best_conf = conf
+                best_cls = cls_id
+
+        if best_cls == self.WITH_HELMET_CLASS_ID:
+            return True, best_conf
+        if best_cls == self.WITHOUT_HELMET_CLASS_ID:
+            return False, best_conf
+        return None, 0.0
+
+
+_HELMET_CLASSIFIER: Optional[HelmetClassifier] = None
+
+
+def _get_helmet_classifier() -> HelmetClassifier:
+    global _HELMET_CLASSIFIER
+    if _HELMET_CLASSIFIER is None:
+        _HELMET_CLASSIFIER = HelmetClassifier()
+    return _HELMET_CLASSIFIER
+
+
+def _extract_rider_crop(frame: np.ndarray, bbox: List[float]) -> np.ndarray:
+    """Expand the motorcycle bbox upward/horizontally to include the rider's head
+    and shoulders, matching the training dataset's rider+helmet context."""
+    h, w = frame.shape[:2]
+    x1, y1, x2, y2 = bbox
+    bw, bh = max(1.0, x2 - x1), max(1.0, y2 - y1)
+    rx1 = max(0, int(x1 - 0.25 * bw))
+    ry1 = max(0, int(y1 - 0.30 * bh))
+    rx2 = min(w, int(x2 + 0.25 * bw))
+    ry2 = min(h, int(y2 + 0.15 * bh))
+    return frame[ry1:ry2, rx1:rx2]
+
+
+def _heuristic_has_helmet(frame: np.ndarray, bbox: List[float]) -> bool:
+    """Fallback OpenCV HSV + edge-density heuristic when the trained helmet model
+    has no confident class 0/1 detection on the crop."""
     x1, y1, x2, y2 = [int(v) for v in bbox]
     head_h = max(1, int((y2 - y1) * 0.22))
     head_roi = frame[max(0, y1):max(0, y1) + head_h, max(0, x1):max(1, x2)]
@@ -122,6 +211,23 @@ def has_helmet(frame: np.ndarray, bbox: List[float]) -> bool:
 
     # Secondary fallback for ambiguous/low-saturation cases
     return edge_density < 0.12
+
+
+def classify_helmet(frame: np.ndarray, bbox: List[float]) -> Tuple[bool, Optional[float], str]:
+    """Return (has_helmet, model_confidence_or_None, source ['model' | 'heuristic'])."""
+    rider_crop = _extract_rider_crop(frame, bbox)
+    pred, conf = _get_helmet_classifier().predict(rider_crop)
+    if pred is not None:
+        return pred, conf, "model"
+    # Fallback safety net when neither With Helmet nor Without Helmet exceeds threshold
+    logger.debug("HelmetClassifier returned no class 0/1 detection; using HSV/edge heuristic fallback.")
+    return _heuristic_has_helmet(frame, bbox), None, "heuristic"
+
+
+def has_helmet(frame: np.ndarray, bbox: List[float]) -> bool:
+    """Primary YOLOv8 helmet check with HSV/edge heuristic fallback."""
+    helmet_present, _, _ = classify_helmet(frame, bbox)
+    return helmet_present
 
 
 class ViolationRuleEngine:

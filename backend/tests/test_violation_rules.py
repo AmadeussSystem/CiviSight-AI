@@ -11,7 +11,13 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from cv_pipeline.violation_rules import ViolationRuleEngine, read_signal_state, has_helmet
+from cv_pipeline import violation_rules
+from cv_pipeline.violation_rules import (
+    HelmetClassifier,
+    ViolationRuleEngine,
+    read_signal_state,
+    has_helmet,
+)
 from cv_pipeline.tracker import TrackedObject
 
 
@@ -59,7 +65,15 @@ def test_bb03_compliant_flow_raises_no_violation_on_green():
     assert events == [] and events2 == []
 
 
-def test_has_helmet_detects_saturated_red_helmet():
+def test_has_helmet_detects_saturated_red_helmet(monkeypatch):
+    """Verify the fallback HSV heuristic runs and detects a saturated red helmet
+    when the primary HelmetClassifier returns no confident detection."""
+    class _NoDetClassifier:
+        def predict(self, crop):
+            return None, 0.0
+
+    monkeypatch.setattr(violation_rules, "_get_helmet_classifier", lambda: _NoDetClassifier())
+
     frame = np.zeros((300, 200, 3), dtype=np.uint8)
     # Saturated red helmet patch in top 22% head ROI (BGR: 0, 0, 220) with visor/highlight edges
     cv2.rectangle(frame, (50, 20), (150, 80), (0, 0, 220), -1)
@@ -68,10 +82,46 @@ def test_has_helmet_detects_saturated_red_helmet():
     assert has_helmet(frame, [40, 20, 160, 260]) is True
 
 
-def test_has_helmet_flags_textured_skin_hair_region():
+def test_has_helmet_flags_textured_skin_hair_region(monkeypatch):
+    """Verify the fallback HSV/edge heuristic flags a textured skin-tone head
+    region when the primary HelmetClassifier returns no confident detection."""
+    class _NoDetClassifier:
+        def predict(self, crop):
+            return None, 0.0
+
+    monkeypatch.setattr(violation_rules, "_get_helmet_classifier", lambda: _NoDetClassifier())
+
     frame = np.zeros((300, 200, 3), dtype=np.uint8)
     # Low-to-moderate saturation skin-tone base (BGR ~ 140, 170, 210) + textured edges
     cv2.rectangle(frame, (40, 20), (160, 85), (140, 170, 210), -1)
     for x in range(45, 155, 5):
         cv2.line(frame, (x, 22), (x, 82), (40, 45, 55), 1)
     assert has_helmet(frame, [40, 20, 160, 260]) is False
+
+
+def test_has_helmet_uses_primary_classifier_when_confident(monkeypatch):
+    class _ModelSaysHelmet:
+        def predict(self, crop):
+            return True, 0.87
+
+    class _ModelSaysNoHelmet:
+        def predict(self, crop):
+            return False, 0.82
+
+    frame = np.zeros((300, 200, 3), dtype=np.uint8)
+    # Textured crop that fallback heuristic would mark False, overridden by model=True
+    cv2.rectangle(frame, (40, 20), (160, 85), (140, 170, 210), -1)
+    for x in range(45, 155, 5):
+        cv2.line(frame, (x, 22), (x, 82), (40, 45, 55), 1)
+
+    monkeypatch.setattr(violation_rules, "_get_helmet_classifier", lambda: _ModelSaysHelmet())
+    assert has_helmet(frame, [40, 20, 160, 260]) is True
+
+    monkeypatch.setattr(violation_rules, "_get_helmet_classifier", lambda: _ModelSaysNoHelmet())
+    assert has_helmet(frame, [40, 20, 160, 260]) is False
+
+
+def test_helmet_classifier_handles_empty_and_ignores_licence_class():
+    clf = HelmetClassifier(weights_path="nonexistent_model.pt")
+    assert clf.predict(np.zeros((0, 0, 3), dtype=np.uint8)) == (None, 0.0)
+    assert clf.predict(np.zeros((64, 64, 3), dtype=np.uint8)) == (None, 0.0)

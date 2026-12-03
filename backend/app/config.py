@@ -38,6 +38,12 @@ DETECTION_CONF_THRESHOLD = float(os.getenv("DETECTION_CONF_THRESHOLD", "0.35"))
 # COCO classes relevant to traffic enforcement
 RELEVANT_CLASS_NAMES = {"car", "motorcycle", "bus", "truck", "person"}
 
+# Custom-trained YOLOv8s helmet classifier (classes: 0=With Helmet, 1=Without Helmet, 2=licence)
+HELMET_MODEL_WEIGHTS = os.getenv(
+    "HELMET_MODEL_WEIGHTS", str(BASE_DIR / "data" / "models" / "helmet_detector.pt")
+)
+HELMET_CONF_THRESHOLD = float(os.getenv("HELMET_CONF_THRESHOLD", "0.25"))
+
 # --- Violation rules --------------------------------------------------------
 # Y-coordinate (fraction of frame height, 0=top) treated as the stop line.
 STOP_LINE_FRACTION = float(os.getenv("STOP_LINE_FRACTION", "0.55"))
