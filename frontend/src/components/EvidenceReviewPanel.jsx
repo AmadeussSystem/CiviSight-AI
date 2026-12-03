@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { api } from "../api.js";
+import { api, evidencePreviewUrl } from "../api.js";
 
 /**
  * View (3) from report section 4.3: "Evidence & Challan-Ready Review Panel
@@ -53,7 +53,7 @@ export default function EvidenceReviewPanel({ violation, onUpdated }) {
     <div className="evidence-panel">
       {evidence?.media_path && (
         <img
-          src={`/api/evidence-preview?path=${encodeURIComponent(evidence.media_path)}`}
+          src={evidencePreviewUrl(evidence.media_path)}
           alt="Captured evidence frame"
           onError={(e) => (e.target.style.display = "none")}
         />

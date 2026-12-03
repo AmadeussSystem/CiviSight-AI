@@ -1,0 +1,14 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.db
+*.sqlite3
+.env
+*.env.local
+data/evidence/*
+!data/evidence/.gitkeep
+data/sample_videos/*.mp4
+data/models/*.pt
+!data/models/.gitkeep

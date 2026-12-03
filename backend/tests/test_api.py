@@ -32,7 +32,10 @@ def test_health_check():
 
 
 def test_register_and_login_roundtrip():
-    email = f"operator_{uuid.uuid4().hex[:8]}@test.local"
+    # NOTE: email-validator (>=2.x) rejects ".local"/".test" as reserved
+    # special-use TLDs, so synthetic test addresses must use an ordinary
+    # domain like example.com to pass pydantic.EmailStr validation.
+    email = f"operator_{uuid.uuid4().hex[:8]}@example.com"
     register_resp = client.post("/api/auth/register", json={
         "name": "Test Operator", "email": email, "password": "testpass123", "role": "operator",
     })
@@ -50,7 +53,7 @@ def test_wb04_unauthenticated_challan_prepare_is_rejected():
 
 
 def test_wrong_role_cannot_prepare_challan():
-    email = f"operator_{uuid.uuid4().hex[:8]}@test.local"
+    email = f"operator_{uuid.uuid4().hex[:8]}@example.com"
     client.post("/api/auth/register", json={
         "name": "Operator Only", "email": email, "password": "testpass123", "role": "operator",
     })

@@ -1,8 +1,16 @@
 /**
  * Thin fetch wrapper for the CiviSight AI FastAPI backend.
  * Matches the endpoints in Appendix B of the project report.
+ *
+ * Uses VITE_API_BASE_URL when built for standalone hosting (e.g. Vercel -> HF Spaces),
+ * falling back to "/api" for local Vite dev proxy and Docker nginx proxy.
  */
-const BASE_URL = "/api";
+const _rawBase = (import.meta.env.VITE_API_BASE_URL || "").trim().replace(/\/+$/, "");
+const BASE_URL = _rawBase ? (_rawBase.endsWith("/api") ? _rawBase : `${_rawBase}/api`) : "/api";
+
+export function evidencePreviewUrl(mediaPath) {
+  return `${BASE_URL}/evidence-preview?path=${encodeURIComponent(mediaPath)}`;
+}
 
 function authHeaders() {
   const token = localStorage.getItem("civisight_token");

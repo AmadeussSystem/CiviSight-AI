@@ -1,0 +1,30 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: civisight-backend
+    ports:
+      - "8000:8000"
+    environment:
+      - PORT=8000
+      - DATABASE_URL=${DATABASE_URL:-sqlite:////app/data/civisight.db}
+      - FRONTEND_ORIGIN=${FRONTEND_ORIGIN:-*}
+      - CIVISIGHT_SECRET_KEY=${CIVISIGHT_SECRET_KEY:-dev-only-secret-change-me}
+    volumes:
+      - civisight_data:/app/data
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: civisight-frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  civisight_data:

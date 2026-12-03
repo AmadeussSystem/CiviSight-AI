@@ -22,6 +22,16 @@ SECRET_KEY = os.getenv("CIVISIGHT_SECRET_KEY", "dev-only-secret-change-me")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "480"))
 
+# --- CORS -----------------------------------------------------------------
+# Comma-separated list of allowed origins (e.g. "https://civisight.vercel.app").
+# Defaults to ["*"] when unset so local development and Docker Compose work out of the box.
+_raw_frontend_origin = os.getenv("FRONTEND_ORIGIN", "").strip()
+FRONTEND_ORIGINS = (
+    [origin.strip().rstrip("/") for origin in _raw_frontend_origin.split(",") if origin.strip()]
+    if _raw_frontend_origin and _raw_frontend_origin != "*"
+    else ["*"]
+)
+
 # --- CV / Detection ---------------------------------------------------------
 YOLO_WEIGHTS = os.getenv("YOLO_WEIGHTS", "yolov8n.pt")  # auto-downloaded by ultralytics on first run
 DETECTION_CONF_THRESHOLD = float(os.getenv("DETECTION_CONF_THRESHOLD", "0.35"))
