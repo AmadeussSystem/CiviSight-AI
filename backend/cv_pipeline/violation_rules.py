@@ -17,14 +17,18 @@ labelled signal dataset becomes available.
 Helmet presence
 -----------------
 COCO (the dataset backing the pretrained YOLOv8 weights) has no "helmet"
-class, so helmet presence is approximated with a lightweight heuristic on
-the rider's head region (top ~20% of a motorcycle+person bounding box):
-a hard, round/smooth high-saturation-edge region reads as "helmet", bare
-skin/hair tones read as "no helmet". This is intentionally flagged as a
-placeholder — the recommended production upgrade (noted in the report's
-"Future Work") is a small custom-trained helmet/no-helmet classifier head
-trained on a labelled riders dataset. Swap `has_helmet()` for that model's
-`.predict()` call without changing any other pipeline code.
+class, so helmet presence is approximated with a lightweight OpenCV heuristic
+(HSV color-patch dominance + Canny edge density) on the rider's head region
+(top ~22% of a motorcycle bounding box).
+
+IMPORTANT: This is explicitly a heuristic stand-in, NOT a trained ML classifier.
+Real-world enforcement deployments (e.g. MoRTH e-challan pipelines and published
+IEEE/academic helmet-violation literature) run a dedicated CNN/SVM classifier
+trained on a labelled helmet/no-helmet head-crop dataset. Because this academic
+prototype does not ship a labelled helmet dataset (and avoids unverified
+third-party weights), this heuristic serves as the documented "Future Work"
+placeholder: swap `has_helmet()` for a trained classifier's `.predict()` call
+without changing any other pipeline code.
 """
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
@@ -69,17 +73,54 @@ def read_signal_state(frame: np.ndarray) -> str:
 
 
 def has_helmet(frame: np.ndarray, bbox: List[float]) -> bool:
-    """Heuristic placeholder helmet-presence check. See module docstring."""
+    """Heuristic placeholder helmet-presence check (HSV color + edge density).
+
+    Not a trained ML classifier — see module docstring for production/academic
+    CNN/SVM replacement notes.
+    """
     x1, y1, x2, y2 = [int(v) for v in bbox]
     head_h = max(1, int((y2 - y1) * 0.22))
     head_roi = frame[max(0, y1):max(0, y1) + head_h, max(0, x1):max(1, x2)]
     if head_roi.size == 0:
         return True  # fail open — don't flag on a degenerate crop
 
+    hsv = cv2.cvtColor(head_roi, cv2.COLOR_BGR2HSV)
+    h_chan, s_chan, v_chan = hsv[:, :, 0], hsv[:, :, 1], hsv[:, :, 2]
+
     gray = cv2.cvtColor(head_roi, cv2.COLOR_BGR2GRAY)
     edges = cv2.Canny(gray, 60, 150)
     edge_density = float(np.count_nonzero(edges)) / edges.size
-    # A helmet's smooth shell produces a lower edge density than hair/skin texture.
+
+    total_pixels = float(head_roi.shape[0] * head_roi.shape[1])
+
+    # Typical skin-tone hue band in OpenCV HSV (0-50 deg -> 0-25, 340-360 deg -> 170-179)
+    # with low-to-moderate saturation; human skin is rarely >0.45 saturated outdoors.
+    skin_hue = (h_chan <= 25) | (h_chan >= 170)
+    skin_tone_mask = skin_hue & (s_chan >= 20) & (s_chan <= 115) & (v_chan >= 60)
+
+    # Helmet shell signal 1: high-saturation non-skin patch (e.g. red/blue/orange/green
+    # helmets). Use higher saturation gate inside the warm hue band so saturated red/orange
+    # helmets count while skin tones do not.
+    high_sat_helmet_mask = (
+        ((~skin_hue) & (s_chan > 102) & (v_chan > 50))
+        | (skin_hue & (s_chan > 115) & (v_chan > 50))
+    )
+    high_sat_ratio = float(np.count_nonzero(high_sat_helmet_mask & (~skin_tone_mask))) / total_pixels
+    if high_sat_ratio > 0.35:
+        return True
+
+    # Helmet shell signal 2: low-saturation white/light helmet with smooth surface
+    white_helmet_mask = (s_chan < 50) & (v_chan > 180)
+    if (float(np.count_nonzero(white_helmet_mask)) / total_pixels) > 0.35 and edge_density < 0.10:
+        return True
+
+    # Helmet shell signal 3: matte black/dark helmet with very low micro-edge texture
+    # (distinguishes a smooth molded shell from higher-texture dark hair)
+    black_helmet_mask = (s_chan < 60) & (v_chan < 80)
+    if (float(np.count_nonzero(black_helmet_mask)) / total_pixels) > 0.35 and edge_density < 0.08:
+        return True
+
+    # Secondary fallback for ambiguous/low-saturation cases
     return edge_density < 0.12
 
 

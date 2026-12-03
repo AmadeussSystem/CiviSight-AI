@@ -57,3 +57,21 @@ def test_bb03_compliant_flow_raises_no_violation_on_green():
     events = engine.evaluate(frame, [obj])
     events2 = engine.evaluate(frame, [obj])
     assert events == [] and events2 == []
+
+
+def test_has_helmet_detects_saturated_red_helmet():
+    frame = np.zeros((300, 200, 3), dtype=np.uint8)
+    # Saturated red helmet patch in top 22% head ROI (BGR: 0, 0, 220) with visor/highlight edges
+    cv2.rectangle(frame, (50, 20), (150, 80), (0, 0, 220), -1)
+    for y in range(25, 75, 6):
+        cv2.line(frame, (55, y), (145, y), (20, 20, 255), 2)
+    assert has_helmet(frame, [40, 20, 160, 260]) is True
+
+
+def test_has_helmet_flags_textured_skin_hair_region():
+    frame = np.zeros((300, 200, 3), dtype=np.uint8)
+    # Low-to-moderate saturation skin-tone base (BGR ~ 140, 170, 210) + textured edges
+    cv2.rectangle(frame, (40, 20), (160, 85), (140, 170, 210), -1)
+    for x in range(45, 155, 5):
+        cv2.line(frame, (x, 22), (x, 82), (40, 45, 55), 1)
+    assert has_helmet(frame, [40, 20, 160, 260]) is False
